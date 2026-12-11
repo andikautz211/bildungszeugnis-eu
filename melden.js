@@ -13,7 +13,7 @@
   var FAECHER = [], fachJeStunde = {};
   var WEISS_NICHT = 'Sonstiges';
   var oberstufe = {};
-
+ 
   function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function zeigen(art, titel, punkte) {
     meldung.hidden = false;
@@ -33,7 +33,7 @@
     return l;
   }
   function gewaehlteStufe() { var i = form.querySelector('input[name=stufe]:checked'); return i ? i.value : ''; }
-
+ 
   // Oberstufen-Knöpfe nur bei Schulen mit Oberstufe; Buchstabe nur für 5–10
   function anpassen() {
     var mitOS = !!oberstufe[schule.value];
@@ -44,7 +44,7 @@
     });
     zugFeld.hidden = /^(EF|Q1|Q2)$/.test(gewaehlteStufe());
   }
-
+ 
   STUFEN.forEach(function (s) { stufenBox.appendChild(chip('stufe', s, s, 'radio')); });
   stufenBox.addEventListener('change', anpassen);
   schule.addEventListener('change', anpassen);
@@ -52,12 +52,13 @@
     fachFrei.hidden = fach.value !== ANDERES;
     if (!fachFrei.hidden) fachFrei.focus();
   });
-
+ 
   // Fach je Stunde: bei mehreren Stunden kann jede Stunde ein eigenes Fach bekommen
   function gewaehlteStunden() {
     return Array.from(form.querySelectorAll('input[name=stunden]:checked')).map(function (i) { return +i.value; });
   }
   function jeStundeAufbauen() {
+    if (!jeStunde || !fachListe) return; // ältere melden.html ohne diese Felder
     var stunden = gewaehlteStunden();
     jeStundeFeld.hidden = stunden.length < 2;
     var an = jeStunde.checked && stunden.length >= 2;
@@ -70,7 +71,7 @@
       var zeile = el('label', 'fach-zeile'), sel = el('select');
       sel.appendChild(el('option', null, 'Bitte wählen')); sel.firstChild.value = '';
       FAECHER.forEach(function (f) { sel.appendChild(el('option', null, f)); });
-      var w = el('option', null, 'Weiß nicht / Sonstiges'); w.value = WEISS_NICHT; sel.appendChild(w);
+      var w = el('option', null, 'Sonstiges / weiß nicht'); w.value = WEISS_NICHT; sel.appendChild(w);
       sel.value = fachJeStunde[st] || '';
       sel.addEventListener('change', function () { fachJeStunde[st] = sel.value; });
       zeile.append(el('span', null, st + '. Std.'), sel);
@@ -78,8 +79,8 @@
     });
   }
   stundenBox.addEventListener('change', jeStundeAufbauen);
-  jeStunde.addEventListener('change', jeStundeAufbauen);
-
+  if (jeStunde) jeStunde.addEventListener('change', jeStundeAufbauen);
+ 
   // Formular aufbauen (Schulen, Fächer und Regeln kommen aus der Datenbank)
   A.rpc('formular_daten').then(function (d) {
     schule.replaceChildren(el('option', null, 'Bitte wählen'));
@@ -93,12 +94,12 @@
     FAECHER = d.faecher;
     d.faecher.forEach(function (f) { fach.appendChild(el('option', null, f)); });
     var andere = el('option', null, 'Anderes Fach eintippen …'); andere.value = ANDERES; fach.appendChild(andere);
-    var weiss = el('option', null, 'Weiß nicht / mehrere Fächer'); weiss.value = WEISS_NICHT; fach.appendChild(weiss);
+    var weiss = el('option', null, 'Sonstiges / weiß nicht / mehrere Fächer'); weiss.value = WEISS_NICHT; fach.appendChild(weiss);
     for (var s = 1; s <= d.max_stunde; s++) stundenBox.appendChild(chip('stunden', s, s + '.'));
     var heute = new Date(d.heute + 'T12:00:00');
     datum.max = iso(heute);
     var min = new Date(heute); min.setDate(min.getDate() - d.meldefrist_tage); datum.min = iso(min);
-
+ 
     // Gemerkte Klasse wiederherstellen
     var gemerkt = {};
     try { gemerkt = JSON.parse(A.lesen('klasse') || '{}') || {}; } catch (e) {}
@@ -107,7 +108,7 @@
     if (typeof gemerkt.zug === 'string') zug.value = gemerkt.zug;
     anpassen();
   }).catch(function (e) { zeigen('fehler', e.message); });
-
+ 
   // Datum: Heute / Gestern (am Montag: Freitag)
   var knoepfe = document.querySelectorAll('#datum-schnell button');
   function markieren() { knoepfe.forEach(function (b) { b.classList.toggle('aktiv', b.dataset.wert === datum.value); }); }
@@ -123,13 +124,13 @@
   datum.value = iso(new Date());
   datum.addEventListener('change', markieren);
   markieren();
-
+ 
   form.addEventListener('submit', async function (ev) {
     ev.preventDefault();
     var stufe = gewaehlteStufe(), oberstufig = /^(EF|Q1|Q2)$/.test(stufe);
     var zugWert = oberstufig ? '' : zug.value.trim().toLowerCase();
     var stunden = gewaehlteStunden();
-    var einzeln = jeStunde.checked && stunden.length >= 2;
+    var einzeln = !!(jeStunde && jeStunde.checked) && stunden.length >= 2;
     var kat = form.querySelector('input[name=kategorie]:checked');
     var anderes = fach.value === ANDERES;
     var fehlt = [];
@@ -143,7 +144,7 @@
     } else if (!fach.value || (anderes && !fachFrei.value.trim())) fehlt.push('Fach auswählen oder eintippen.');
     if (!kat) fehlt.push('Angeben, was passiert ist.');
     if (fehlt.length) return zeigen('fehler', 'Bitte noch ergänzen:', fehlt);
-
+ 
     knopf.disabled = true; knopf.textContent = 'Wird gesendet …';
     try {
       // Stunden nach Fach gruppieren: eine Meldung je Fach
@@ -171,7 +172,7 @@
       zeigen('erfolg', alleDoppelt ? 'Diese Meldung hatten Sie schon abgegeben.' : 'Danke! Gespeichert für ' + r.klasse + ' am ' + tag + '.', punkte);
       form.querySelectorAll('input[name=stunden], input[name=kategorie]').forEach(function (i) { i.checked = false; });
       fach.value = ''; fachFrei.value = ''; fachFrei.hidden = true;
-      jeStunde.checked = false; fachJeStunde = {}; jeStundeAufbauen();
+      if (jeStunde) jeStunde.checked = false; fachJeStunde = {}; jeStundeAufbauen();
     } catch (e) {
       zeigen('fehler', e.message);
     } finally {
@@ -179,3 +180,4 @@
     }
   });
 })();
+ 
